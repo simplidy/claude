@@ -55,6 +55,12 @@ if ! node_ok; then
 fi
 NODE_BIN="$(command -v node)"
 
+# tmux: a sessão do atendimento fica aberta nele (e aparece no app do Claude pelo Remote Control).
+if ! command -v tmux >/dev/null; then
+    command -v apt-get >/dev/null || die "instale o tmux e rode de novo."
+    $SUDO apt-get install -y -qq tmux >/dev/null || { $SUDO apt-get update -qq && $SUDO apt-get install -y -qq tmux >/dev/null; }
+fi
+
 # 2. Claude Code (instalador oficial da Anthropic) e login com a conta do dono do servidor
 CLAUDE_BIN="$(as_user bash -lc 'command -v claude' 2>/dev/null || true)"
 [ -n "$CLAUDE_BIN" ] || CLAUDE_BIN="$RUN_HOME/.local/bin/claude"
@@ -285,7 +291,8 @@ say "Pronto! O agente está rodando."
 echo "No Simplidy, em Configurações > Claude no automático, aparece \"Atendendo\" em alguns segundos."
 if $SUDO systemctl is-active --quiet simplidy-remote; then
     echo
-    echo "Teste pelo celular: abra o app do Claude (ou claude.ai/code), vá em Code e escolha \"$REMOTE_NAME\"."
+    echo "No app do Claude (ou claude.ai/code), aba Code: a sessão \"Simplidy · atendimento\" mostra o atendimento ao vivo"
+    echo "(ela abre quando chega a primeira conversa). Em \"$REMOTE_NAME\" você abre outras sessões neste servidor."
     echo "Comece uma sessão e mande, por exemplo:"
     echo "  Quais conversas estão esperando resposta no Simplidy?"
     echo "Para dar uma regra ao atendimento automático:"

@@ -10,12 +10,12 @@
 //   CLAUDE_BIN       padrão "claude"
 //   CLAUDE_MODEL     opcional (ex.: claude-sonnet-5-5)
 
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const BASE = (process.env.SIMPLIDY_URL || 'https://api.simplidy.com').replace(/\/+$/, '');
 const TOKEN = (process.env.SIMPLIDY_TOKEN || '').trim();
 const CLAUDE = process.env.CLAUDE_BIN || 'claude';
@@ -130,13 +130,54 @@ function runClaude(ids) {
     });
 }
 
+// Modo "interface" (padrão): uma sessão do Claude Code sempre aberta num tmux, com Remote Control. Ela aparece no app
+// do Claude (celular e claude.ai/code): dá para acompanhar o atendimento ao vivo e escrever para ela. O agente só
+// digita nela os avisos de conversa nova. Modo "headless": roda `claude -p` a cada aviso (não aparece no app).
+const MODE = (process.env.SIMPLIDY_MODE || 'tmux').trim();
+const TMUX_SESSION = process.env.SIMPLIDY_TMUX_SESSION || 'atendimento';
+const RC_NAME = process.env.SIMPLIDY_RC_NAME || 'Simplidy · atendimento';
+const RC_SETTINGS = process.env.SIMPLIDY_RC_SETTINGS || '/etc/simplidy-agent/remote-settings.json';
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const shellQuote = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
+
+function tmux(args) {
+    return new Promise((resolve) => {
+        execFile('tmux', args, { env: CHILD_ENV, timeout: 15000 }, (error, stdout) => resolve({ ok: !error, out: String(stdout || ''), error }));
+    });
+}
+
+async function ensureSession() {
+    if ((await tmux(['has-session', '-t', TMUX_SESSION])).ok) return true;
+    const command = [CLAUDE, '--remote-control', RC_NAME, '--permission-mode', 'dontAsk', '--settings', RC_SETTINGS, ...(MODEL ? ['--model', MODEL] : [])]
+        .map(shellQuote)
+        .join(' ');
+    const created = await tmux(['new-session', '-d', '-s', TMUX_SESSION, '-x', '200', '-y', '50', '-c', WORKDIR, command]);
+    if (!created.ok) return false;
+    await sleep(15000);
+    if (!(await tmux(['has-session', '-t', TMUX_SESSION])).ok) return false;
+    log(`sessão "${RC_NAME}" aberta: aparece no app do Claude (aba Code)`);
+    return true;
+}
+
+async function deliver(ids) {
+    if (!(await ensureSession())) {
+        return { ok: false, error: 'não consegui abrir a sessão do Claude no tmux (o tmux está instalado? o Claude está logado?)' };
+    }
+    // Uma linha só: quebra de linha no terminal enviaria a mensagem pela metade.
+    const text = prompt(ids).replace(/\s*\n\s*/g, ' ').slice(0, 8000);
+    const typed = await tmux(['send-keys', '-t', TMUX_SESSION, '-l', text]);
+    await sleep(700);
+    const sent = await tmux(['send-keys', '-t', TMUX_SESSION, 'Enter']);
+    return typed.ok && sent.ok ? { ok: true, result: `entregue na sessão "${RC_NAME}"` } : { ok: false, error: String(typed.error || sent.error) };
+}
+
 async function work() {
     if (running || pending.size === 0 || Date.now() < pausedUntil) return;
     running = true;
     const ids = [...pending];
     pending = new Set();
     log(`atendendo ${ids.length} conversa(s)`);
-    const result = await runClaude(ids);
+    const result = MODE === 'headless' ? await runClaude(ids) : await deliver(ids);
     if (result.ok) {
         state.session = result.session || state.session;
         state.sessionDay = new Date().toISOString().slice(0, 10);
@@ -201,6 +242,6 @@ if (!TOKEN) {
     log('falta SIMPLIDY_TOKEN. Rode o instalador de novo.');
     process.exit(1);
 }
-log(`v${VERSION}: vigiando ${BASE} a cada ~${MIN_POLL}s; pasta de trabalho ${WORKDIR}`);
+log(`v${VERSION} (modo ${MODE}): vigiando ${BASE} a cada ~${MIN_POLL}s; pasta de trabalho ${WORKDIR}`);
 poll();
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
