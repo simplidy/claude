@@ -1,0 +1,46 @@
+{
+  "name": "simplidy",
+  "version": "0.1.0",
+  "description": "Atenda o WhatsApp oficial do Simplidy pelo Claude Code: ferramentas do CRM (MCP) e um canal que acorda a sessão quando chega mensagem.",
+  "author": {
+    "name": "Simplidy",
+    "url": "https://simplidy.com"
+  },
+  "homepage": "https://app.simplidy.com/settings/claude",
+  "privacyPolicyUrl": "https://app.simplidy.com/privacy",
+  "repository": "https://github.com/MicaiasOliveira/simplidy-claude",
+  "license": "MIT",
+  "keywords": [
+    "whatsapp",
+    "crm",
+    "simplidy",
+    "mcp",
+    "channel"
+  ],
+  "userConfig": {
+    "simplidy_token": {
+      "type": "string",
+      "title": "Token do Simplidy",
+      "description": "Crie em Simplidy > Configurações > API e MCP (leitura e escrita).",
+      "sensitive": true
+    }
+  },
+  "mcpServers": {
+    "simplidy": {
+      "type": "http",
+      "url": "https://api.simplidy.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${user_config.simplidy_token}"
+      }
+    },
+    "canal": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/channel/server.mjs"
+      ],
+      "env": {
+        "SIMPLIDY_TOKEN": "${user_config.simplidy_token}"
+      }
+    }
+  }
+}

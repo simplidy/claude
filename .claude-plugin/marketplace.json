@@ -1,0 +1,15 @@
+{
+  "name": "simplidy",
+  "description": "Plugins do Simplidy para o Claude Code: atender o WhatsApp oficial pelo Claude.",
+  "owner": {
+    "name": "Simplidy",
+    "url": "https://simplidy.com"
+  },
+  "plugins": [
+    {
+      "name": "simplidy",
+      "source": "./plugins/simplidy",
+      "description": "Ferramentas do Simplidy (MCP) e o canal que acorda a sessão quando chega mensagem no WhatsApp."
+    }
+  ]
+}
