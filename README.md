@@ -59,3 +59,19 @@ Claude Code plugin for [Simplidy](https://simplidy.com), a WhatsApp Business CRM
 that wakes your local session when a customer writes. Install with the commands above, paste a read/write
 Simplidy token, then run `claude --dangerously-load-development-channels plugin:simplidy@simplidy`.
 Requires Node.js 18+.
+
+## Servidor Linux 24 h (opcional)
+
+Para atender sem depender do computador ligado, rode o agente numa VPS sua (Ubuntu ou Debian, 1 GB de RAM basta). Ele usa o Claude Code logado com a **sua** conta e vigia a fila do Simplidy; volta sozinho depois de reinício ou queda de internet.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/simplidy/claude/main/server/install.sh | bash
+```
+
+O instalador instala o Node.js e o Claude Code, pede o `/login` do Claude, o token do Simplidy (leitura e escrita) e cria o serviço `simplidy-agent`. O Simplidy nunca vê o seu login do Claude nem acessa o servidor.
+
+- Acompanhar: `sudo journalctl -u simplidy-agent -f`
+- Parar ou iniciar: `sudo systemctl stop simplidy-agent` / `sudo systemctl start simplidy-agent`
+- Trocar o token ou atualizar: rode o instalador de novo.
+
+O agente só libera ao Claude as ferramentas do Simplidy e a leitura de arquivos (sem terminal, edição nem internet).
