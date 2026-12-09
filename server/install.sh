@@ -188,7 +188,7 @@ rm -f "$TMP"
 
 # O arquivo com o token fica com o root (o systemd lê antes de trocar de usuário): o Claude não consegue lê-lo.
 umask 077
-$SUDO mkdir -p "$CONF_DIR"
+$SUDO mkdir -p "$CONF_DIR" && $SUDO chmod 0755 "$CONF_DIR"
 cat >"$TMP.env" <<EOF
 SIMPLIDY_TOKEN=$TOKEN
 SIMPLIDY_URL=$API
@@ -247,7 +247,7 @@ User=$RUN_USER
 WorkingDirectory=$WORKDIR
 Environment=HOME=$RUN_HOME
 Environment=PATH=$(dirname "$CLAUDE_BIN"):$(dirname "$NODE_BIN"):/usr/local/bin:/usr/bin:/bin
-ExecStart=$CLAUDE_BIN remote-control --name "$REMOTE_NAME" --permission-mode dontAsk --settings $CONF_DIR/remote-settings.json
+ExecStart=$CLAUDE_BIN remote-control --name "$REMOTE_NAME" --spawn same-dir --permission-mode dontAsk --settings $CONF_DIR/remote-settings.json
 Restart=always
 RestartSec=15
 MemoryMax=2G
@@ -256,6 +256,22 @@ Nice=10
 [Install]
 WantedBy=multi-user.target
 EOF
+
+# O dono instalou e escolheu a pasta: marca a pasta como confiável para o Claude (pedido do Remote Control).
+as_user "$NODE_BIN" -e '
+const fs = require("fs"), file = process.env.HOME + "/.claude.json", dir = process.argv[1];
+let j = {}; try { j = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
+j.projects = j.projects || {}; j.projects[dir] = Object.assign({}, j.projects[dir], { hasTrustDialogAccepted: true });
+fs.writeFileSync(file, JSON.stringify(j, null, 2));' "$WORKDIR"
+
+# Primeira vez: o Claude Code pergunta no terminal se pode ligar o Remote Control (o serviço não tem como responder).
+if ! as_user "$NODE_BIN" -e 'const j=require(process.env.HOME+"/.claude.json");process.exit(j.remoteDialogSeen?0:1)' 2>/dev/null; then
+    say "Acesso pelo celular (Remote Control)"
+    echo "O Claude Code vai perguntar \"Enable Remote Control? (y/n)\": responda y."
+    echo "Quando aparecer \"Connected\", espere alguns segundos: o instalador continua sozinho."
+    (cd "$WORKDIR" && as_user timeout --foreground 25 "$CLAUDE_BIN" remote-control --name "$REMOTE_NAME" --spawn same-dir \
+        --permission-mode dontAsk --settings "$CONF_DIR/remote-settings.json" </dev/tty >/dev/tty 2>&1) || true
+fi
 
 $SUDO systemctl daemon-reload
 for unit in $SERVICE simplidy-remote; do
