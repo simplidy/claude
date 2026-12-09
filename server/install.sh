@@ -10,6 +10,8 @@
 #   4. conecta o MCP do Simplidy ao Claude Code;
 #   5. cria o serviço "simplidy-agent", que vigia a fila e chama o Claude quando chega conversa.
 # Rodar de novo atualiza o agente e troca o token, sem perder nada.
+# Para rodar com outro usuário (recomendado num servidor que já tem outras coisas), como root:
+#   useradd -m simplidy && curl -fsSL .../server/install.sh | SUDO_USER=simplidy bash
 set -euo pipefail
 
 REPO_RAW="${SIMPLIDY_REPO_RAW:-https://raw.githubusercontent.com/simplidy/claude/main}"
@@ -131,6 +133,8 @@ EnvironmentFile=$ENV_FILE
 ExecStart=$NODE_BIN $STATE_DIR/agent.mjs
 Restart=always
 RestartSec=10
+MemoryMax=2G
+Nice=10
 
 [Install]
 WantedBy=multi-user.target
