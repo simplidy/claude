@@ -5,10 +5,10 @@ do Simplidy, com o seu token) e um canal que acorda a sessão aberta no seu comp
 mensagem de cliente. O canal consulta o Simplidy a cada ~15 s e só manda ids de conversa para a sessão;
 o texto dos clientes é lido pelas ferramentas do Simplidy.
 
-Instalar: `/plugin install simplidy --marketplace MicaiasOliveira/simplidy-claude`
+Instalar: `/plugin install simplidy --marketplace simplidy/claude`
 
 Configuração: um token do Simplidy de leitura e escrita (Simplidy > Configurações > API e MCP) e Node.js 18+.
 Para atender: `claude --dangerously-load-development-channels plugin:simplidy@simplidy`.
 
-Mais detalhes no [README do repositório](https://github.com/MicaiasOliveira/simplidy-claude#readme).
+Mais detalhes no [README do repositório](https://github.com/simplidy/claude#readme).
 Privacidade: https://app.simplidy.com/privacy

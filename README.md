@@ -8,13 +8,13 @@ o Claude usa as ferramentas do CRM (MCP) e um **canal** acorda a sessão sozinho
 No Claude Code (2.1.275 ou mais novo):
 
 ```
-/plugin install simplidy --marketplace MicaiasOliveira/simplidy-claude
+/plugin install simplidy --marketplace simplidy/claude
 ```
 
 Em versões mais antigas:
 
 ```
-/plugin marketplace add MicaiasOliveira/simplidy-claude
+/plugin marketplace add simplidy/claude
 /plugin install simplidy@simplidy
 ```
 
