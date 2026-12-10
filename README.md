@@ -84,6 +84,10 @@ O instalador pergunta se a IA pode consultar o banco do seu sistema (PostgreSQL 
 - Cole a conexão quando pedir (`postgres://usuario:senha@host:5432/banco` ou `mysql://...`). Ela não aparece na tela e fica só no servidor, num arquivo que o Claude não pode abrir.
 - Cada consulta roda numa transação só leitura, um comando por vez, com limite de 5 s e de 200 linhas.
 
+### Sites que a IA pode abrir (opcional)
+
+O instalador pergunta os domínios do seu sistema (ex.: `meusistema.com.br`). A IA pode abrir páginas só desses domínios e dos subdomínios deles, por exemplo para ver o link de agendamento como o cliente vê. O resto da internet fica bloqueado, para ninguém usar um link para tirar dados do banco.
+
 ### Pelo celular
 
 O instalador também cria o serviço `simplidy-remote` (Remote Control do Claude Code). No app do Claude (aba Code) ou em claude.ai/code aparece o ambiente **"Simplidy · nome-do-servidor"**: abra uma sessão para ver o que está acontecendo ou dar regras ao atendimento automático ("a partir de agora, ..."). As regras ficam em `~/.simplidy-agent/instrucoes.md` e valem a partir da próxima rodada. Essas sessões têm as ferramentas do Simplidy e leitura do código, sem terminal.

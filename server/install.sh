@@ -10,6 +10,7 @@
 #   4. conecta o MCP do Simplidy ao Claude Code;
 #   5. opcional: baixa o código do seu sistema do GitHub (só leitura, sem arquivos de segredo);
 #   5b. opcional: conecta a IA a um banco do seu sistema com usuário só leitura (Postgres ou MySQL/MariaDB);
+#   5c. opcional: libera a IA a abrir páginas só dos domínios do seu sistema (o resto da internet fica bloqueado);
 #   6. cria o serviço "simplidy-agent", que vigia a fila e chama o Claude quando chega conversa;
 #   7. cria o serviço "simplidy-remote": abre sessões neste servidor pelo app do Claude (celular) ou claude.ai/code.
 # Rodar de novo atualiza o agente e troca o token, sem perder nada.
@@ -266,14 +267,36 @@ EOF
 $SUDO install -o root -m 0600 "$TMP.env" "$ENV_FILE"
 rm -f "$TMP.env" "$STATE_DIR/env"
 
+# Sites que a IA pode abrir (ex.: o link de agendamento do seu sistema, para ver o que o cliente vê).
+# Só os domínios informados (e subdomínios): o resto da internet fica bloqueado, para ninguém usar um link
+# para tirar dados do banco. Rodando de novo, Enter mantém os atuais.
+say "Sites que a IA pode abrir (opcional)"
+WEB_CURRENT="$(node -e 'try{const p=JSON.parse(require("fs").readFileSync(process.argv[1])).permissions.allow;console.log(p.filter(r=>/^WebFetch\(domain:[^*]/.test(r)).map(r=>r.slice(16,-1)).join(", "))}catch{}' "$CONF_DIR/remote-settings.json" 2>/dev/null)"
+echo "  Domínios do seu sistema, separados por vírgula (ex.: meusistema.com.br). Enter = $([ -n "$WEB_CURRENT" ] && echo "manter: $WEB_CURRENT" || echo "nenhum")."
+echo "  Digite - para não liberar nenhum."
+WEB_IN="$(ask "  Domínios: ")"
+[ -z "$WEB_IN" ] && WEB_IN="$WEB_CURRENT"
+[ "$WEB_IN" = "-" ] && WEB_IN=""
+WEB_RULES=""
+for d in $(printf '%s' "$WEB_IN" | tr ',;' '  '); do
+    d="$(printf '%s' "$d" | sed -E 's#^https?://##; s#/.*$##; s#^\*\.##; s#^www\.##' | tr 'A-Z' 'a-z')"
+    if ! printf '%s' "$d" | grep -Eq '^[a-z0-9-]+(\.[a-z0-9-]+)+$'; then
+        [ -n "$d" ] && warn "ignorei \"$d\" (não parece um domínio)."
+        continue
+    fi
+    WEB_RULES="$WEB_RULES \"WebFetch(domain:$d)\", \"WebFetch(domain:*.$d)\","
+done
+WEB_DENY='"WebFetch", '
+[ -n "$WEB_RULES" ] && WEB_DENY=''
+
 # Sessões pelo celular: ferramentas do Simplidy, leitura do código e só o arquivo de instruções para escrever.
 $SUDO tee "$CONF_DIR/remote-settings.json" >/dev/null <<EOF
 {
   "permissions": {
     "defaultMode": "dontAsk",
     "allow": ["mcp__simplidy", "mcp__banco", "ListMcpResourcesTool", "ReadMcpResourceTool", "Read", "Grep", "Glob",
-              "Edit(/$STATE_DIR/instrucoes.md)", "Write(/$STATE_DIR/instrucoes.md)"],
-    "deny": ["Bash", "WebFetch", "WebSearch", "NotebookEdit",
+              $WEB_RULES "Edit(/$STATE_DIR/instrucoes.md)", "Write(/$STATE_DIR/instrucoes.md)"],
+    "deny": ["Bash", $WEB_DENY"WebSearch", "NotebookEdit",
              "Read(~/.claude.json)", "Read(~/.claude/**)", "Read(~/.ssh/**)", "Read(//proc/**)", "Read(//etc/**)",
              "Read(/$STATE_DIR/db.env)", "Read(/$STATE_DIR/db/**)"]
   }
