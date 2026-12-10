@@ -212,10 +212,11 @@ $SUDO tee "$CONF_DIR/remote-settings.json" >/dev/null <<EOF
 {
   "permissions": {
     "defaultMode": "dontAsk",
-    "allow": ["mcp__simplidy", "ListMcpResourcesTool", "ReadMcpResourceTool", "Read", "Grep", "Glob",
+    "allow": ["mcp__simplidy", "mcp__banco", "ListMcpResourcesTool", "ReadMcpResourceTool", "Read", "Grep", "Glob",
               "Edit(/$STATE_DIR/instrucoes.md)", "Write(/$STATE_DIR/instrucoes.md)"],
     "deny": ["Bash", "WebFetch", "WebSearch", "NotebookEdit",
-             "Read(~/.claude.json)", "Read(~/.claude/**)", "Read(~/.ssh/**)", "Read(//proc/**)", "Read(//etc/**)"]
+             "Read(~/.claude.json)", "Read(~/.claude/**)", "Read(~/.ssh/**)", "Read(//proc/**)", "Read(//etc/**)",
+             "Read(/$STATE_DIR/db.env)", "Read(/$STATE_DIR/db/**)"]
   }
 }
 EOF
