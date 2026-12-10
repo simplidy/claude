@@ -289,6 +289,8 @@ User=$RUN_USER
 WorkingDirectory=$STATE_DIR
 EnvironmentFile=$ENV_FILE
 ExecStart=$NODE_BIN $STATE_DIR/agent.mjs
+# A sessão do atendimento (tmux) sobrevive quando o agente reinicia ou é atualizado.
+KillMode=process
 Restart=always
 RestartSec=10
 MemoryMax=2G
