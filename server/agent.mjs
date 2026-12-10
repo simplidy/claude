@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const VERSION = '0.6.1';
+const VERSION = '0.6.2';
 const BASE = (process.env.SIMPLIDY_URL || 'https://api.simplidy.com').replace(/\/+$/, '');
 const TOKEN = (process.env.SIMPLIDY_TOKEN || '').trim();
 const CLAUDE = process.env.CLAUDE_BIN || 'claude';
@@ -177,10 +177,13 @@ async function openSession(resume) {
     return true;
 }
 
+let opening = null;
 async function ensureSession() {
     if ((await tmux(['has-session', '-t', TMUX_SESSION])).ok) return true;
-    if (state.rcSession && (await openSession(true))) return true;
-    return openSession(false);
+    // Uma abertura por vez: o início do agente e a primeira conversa não criam duas sessões.
+    opening ??= (async () => (state.rcSession && (await openSession(true))) || openSession(false))()
+        .finally(() => { opening = null; });
+    return opening;
 }
 
 async function deliver(ids) {
