@@ -12,14 +12,17 @@
 
 import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 const BASE = (process.env.SIMPLIDY_URL || 'https://api.simplidy.com').replace(/\/+$/, '');
 const TOKEN = (process.env.SIMPLIDY_TOKEN || '').trim();
 const CLAUDE = process.env.CLAUDE_BIN || 'claude';
 const MODEL = (process.env.CLAUDE_MODEL || '').trim();
+// Esforço do raciocínio: low, medium, high... (vazio = padrão do Claude Code).
+const EFFORT = (process.env.CLAUDE_EFFORT || '').trim();
 const STATE_DIR = process.env.SIMPLIDY_STATE_DIR || join(homedir(), '.simplidy-agent');
 const WORKDIR = process.env.SIMPLIDY_WORKDIR || STATE_DIR;
 const STATE_FILE = join(STATE_DIR, 'state.json');
@@ -155,17 +158,29 @@ function tmux(args) {
     });
 }
 
-async function ensureSession() {
-    if ((await tmux(['has-session', '-t', TMUX_SESSION])).ok) return true;
-    const command = [CLAUDE, '--remote-control', RC_NAME, '--permission-mode', 'dontAsk', '--settings', RC_SETTINGS, ...(MODEL ? ['--model', MODEL] : [])]
+// Sempre a MESMA sessão: o id fica guardado e, se o tmux cair (reinício do servidor), ela é retomada com --resume.
+// Assim o app do Claude no celular mostra uma conversa só, com o histórico, em vez de uma nova a cada queda.
+async function openSession(resume) {
+    const id = resume ? state.rcSession : randomUUID();
+    const command = [CLAUDE, '--remote-control', RC_NAME, ...(resume ? ['--resume', id] : ['--session-id', id]),
+        '--permission-mode', 'dontAsk', '--settings', RC_SETTINGS,
+        ...(MODEL ? ['--model', MODEL] : []), ...(EFFORT ? ['--effort', EFFORT] : [])]
         .map(shellQuote)
         .join(' ');
     const created = await tmux(['new-session', '-d', '-s', TMUX_SESSION, '-x', '200', '-y', '50', '-c', WORKDIR, command]);
     if (!created.ok) return false;
     await sleep(15000);
     if (!(await tmux(['has-session', '-t', TMUX_SESSION])).ok) return false;
-    log(`sessão "${RC_NAME}" aberta: aparece no app do Claude (aba Code)`);
+    state.rcSession = id;
+    save();
+    log(`sessão "${RC_NAME}" ${resume ? 'retomada' : 'aberta'} (${id}): aparece no app do Claude (aba Code)`);
     return true;
+}
+
+async function ensureSession() {
+    if ((await tmux(['has-session', '-t', TMUX_SESSION])).ok) return true;
+    if (state.rcSession && (await openSession(true))) return true;
+    return openSession(false);
 }
 
 async function deliver(ids) {

@@ -257,6 +257,9 @@ SIMPLIDY_URL=$API
 SIMPLIDY_WORKDIR=$WORKDIR
 SIMPLIDY_STATE_DIR=$STATE_DIR
 CLAUDE_BIN=$CLAUDE_BIN
+# Modelo e esforço do atendimento (troque e rode o instalador de novo, ou edite este arquivo).
+CLAUDE_MODEL=${CLAUDE_MODEL:-opus}
+CLAUDE_EFFORT=${CLAUDE_EFFORT:-medium}
 PATH=$(dirname "$CLAUDE_BIN"):$(dirname "$NODE_BIN"):/usr/local/bin:/usr/bin:/bin
 HOME=$RUN_HOME
 EOF
