@@ -9,6 +9,7 @@
 #   3. pede o token do Simplidy (leitura e escrita) e confere com o Simplidy;
 #   4. conecta o MCP do Simplidy ao Claude Code;
 #   5. opcional: baixa o código do seu sistema do GitHub (só leitura, sem arquivos de segredo);
+#   5b. opcional: conecta a IA a um banco do seu sistema com usuário só leitura (Postgres ou MySQL/MariaDB);
 #   6. cria o serviço "simplidy-agent", que vigia a fila e chama o Claude quando chega conversa;
 #   7. cria o serviço "simplidy-remote": abre sessões neste servidor pelo app do Claude (celular) ou claude.ai/code.
 # Rodar de novo atualiza o agente e troca o token, sem perder nada.
@@ -165,6 +166,61 @@ if [ "$WORKDIR" = "$APP_DIR" ]; then
     else
         warn "sem cron: o código não vai se atualizar sozinho (rode 'git pull' em $APP_DIR quando quiser)."
     fi
+fi
+
+# 6. Banco do sistema (opcional), só leitura: a IA confere a situação real da conta de quem escreveu.
+say "Banco do seu sistema (opcional)"
+DB_ENV="$STATE_DIR/db.env"
+DB_KEEP=""
+if [ -f "$DB_ENV" ]; then
+    case "$(ask "Já existe uma conexão com o banco. Manter? [S/n] ")" in
+        n | N | nao | não | Não) as_user rm -f "$DB_ENV"; as_user "$CLAUDE_BIN" mcp remove banco --scope user >/dev/null 2>&1 || true ;;
+        *) DB_KEEP=1 ;;
+    esac
+fi
+if [ -z "$DB_KEEP" ] && [ ! -f "$DB_ENV" ]; then
+    case "$(ask "Conectar a IA a um banco de dados SÓ LEITURA do seu sistema? [s/N] ")" in
+        s | S | sim | Sim)
+            echo "  Qual banco?  1) PostgreSQL   2) MySQL / MariaDB"
+            case "$(ask "  Escolha [1]: ")" in 2) DB_DRIVER=mysql; DB_PKG=mysql2; DB_EX="mysql://usuario:senha@host:3306/banco" ;;
+                *) DB_DRIVER=postgres; DB_PKG=pg; DB_EX="postgres://usuario:senha@host:5432/banco" ;; esac
+            echo "  Crie no banco um usuário que só pode LER (SELECT). Nunca use o usuário principal do sistema."
+            echo "  Cole a conexão no formato $DB_EX"
+            echo "  (não aparece na tela; acrescente ?ssl=disable se o banco não usar SSL)"
+            for _ in 1 2 3; do
+                DB_URL="$(ask_secret "  Conexão: ")"
+                [ -n "$DB_URL" ] || break
+                TMPDB="$(mktemp)"
+                if DB_URL="$DB_URL" DB_DRIVER="$DB_DRIVER" node -e '
+                    const u = new URL(process.env.DB_URL);
+                    const dec = decodeURIComponent;
+                    const ssl = u.searchParams.get("ssl") || u.searchParams.get("sslmode") || "require";
+                    process.stdout.write([
+                        "DB_DRIVER=" + process.env.DB_DRIVER, "DB_HOST=" + u.hostname, "DB_PORT=" + (u.port || ""),
+                        "DB_DATABASE=" + dec(u.pathname.replace(/^\//, "")), "DB_USERNAME=" + dec(u.username),
+                        "DB_PASSWORD=" + dec(u.password), "DB_SSL=" + (ssl === "disable" || ssl === "false" ? "disable" : "require"),
+                    ].join("\n") + "\n");
+                    if (!u.hostname || !u.username) process.exit(1);' > "$TMPDB" 2>/dev/null; then
+                    $SUDO install -o "$RUN_USER" -m 0600 "$TMPDB" "$DB_ENV"; rm -f "$TMPDB"
+                    as_user mkdir -p "$STATE_DIR/db"
+                    as_user bash -c "cd '$STATE_DIR/db' && [ -f package.json ] || npm init -y >/dev/null; npm install --no-audit --no-fund --silent $DB_PKG >/dev/null 2>&1"
+                    curl -fsSL "$REPO_RAW/server/db-mcp.mjs" -o "$TMPDB" && $SUDO install -o "$RUN_USER" -m 0644 "$TMPDB" "$STATE_DIR/db-mcp.mjs"; rm -f "$TMPDB"
+                    TEST='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"consultar-banco","arguments":{"sql":"select 1 as ok"}}}'
+                    if printf '%s\n' "$TEST" | (cat; sleep 8) | as_user timeout 12 node "$STATE_DIR/db-mcp.mjs" "$DB_ENV" 2>/dev/null | grep -q '\\"ok\\"'; then
+                        as_user "$CLAUDE_BIN" mcp remove banco --scope user >/dev/null 2>&1 || true
+                        as_user "$CLAUDE_BIN" mcp add --scope user banco -- node "$STATE_DIR/db-mcp.mjs" "$DB_ENV" >/dev/null
+                        say "Banco conectado (só leitura)."
+                        break
+                    fi
+                    warn "não consegui consultar o banco com essa conexão (endereço, usuário, senha, SSL ou firewall). Tente de novo ou Enter para pular."
+                    as_user rm -f "$DB_ENV"
+                else
+                    rm -f "$TMPDB"
+                    warn "conexão em formato inválido. Exemplo: $DB_EX"
+                fi
+            done
+            unset DB_URL ;;
+    esac
 fi
 
 # Contexto para as sessões do Claude neste servidor (agente automático e sessões pelo celular).

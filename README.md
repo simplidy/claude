@@ -76,6 +76,14 @@ O instalador instala o Node.js e o Claude Code, pede o `/login` do Claude, o tok
 
 O agente só libera ao Claude as ferramentas do Simplidy e a leitura de arquivos (sem terminal, edição nem internet).
 
+### Banco do seu sistema (só leitura, opcional)
+
+O instalador pergunta se a IA pode consultar o banco do seu sistema (PostgreSQL ou MySQL/MariaDB). Com isso ela confere a situação real da conta de quem escreveu (plano, configuração, agendamentos) antes de sugerir a resposta.
+
+- Crie no banco um **usuário que só pode ler** (SELECT). Nunca use o usuário principal do sistema.
+- Cole a conexão quando pedir (`postgres://usuario:senha@host:5432/banco` ou `mysql://...`). Ela não aparece na tela e fica só no servidor, num arquivo que o Claude não pode abrir.
+- Cada consulta roda numa transação só leitura, um comando por vez, com limite de 5 s e de 200 linhas.
+
 ### Pelo celular
 
 O instalador também cria o serviço `simplidy-remote` (Remote Control do Claude Code). No app do Claude (aba Code) ou em claude.ai/code aparece o ambiente **"Simplidy · nome-do-servidor"**: abra uma sessão para ver o que está acontecendo ou dar regras ao atendimento automático ("a partir de agora, ..."). As regras ficam em `~/.simplidy-agent/instrucoes.md` e valem a partir da próxima rodada. Essas sessões têm as ferramentas do Simplidy e leitura do código, sem terminal.
