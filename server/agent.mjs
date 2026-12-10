@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const VERSION = '0.6.0';
+const VERSION = '0.6.1';
 const BASE = (process.env.SIMPLIDY_URL || 'https://api.simplidy.com').replace(/\/+$/, '');
 const TOKEN = (process.env.SIMPLIDY_TOKEN || '').trim();
 const CLAUDE = process.env.CLAUDE_BIN || 'claude';
@@ -267,5 +267,7 @@ if (!TOKEN) {
     process.exit(1);
 }
 log(`v${VERSION} (modo ${MODE}): vigiando ${BASE} a cada ~${MIN_POLL}s; pasta de trabalho ${WORKDIR}`);
+// Modo tmux: a sessão já fica aberta no app do Claude antes da primeira conversa.
+if (MODE === "tmux") ensureSession().catch(() => {});
 poll();
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
