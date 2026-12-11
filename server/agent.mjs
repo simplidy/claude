@@ -13,10 +13,10 @@
 import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 
-const VERSION = '0.6.2';
+const VERSION = '0.7.0';
 const BASE = (process.env.SIMPLIDY_URL || 'https://api.simplidy.com').replace(/\/+$/, '');
 const TOKEN = (process.env.SIMPLIDY_TOKEN || '').trim();
 const CLAUDE = process.env.CLAUDE_BIN || 'claude';
@@ -33,6 +33,8 @@ const MIN_POLL = 10;
 const ERROR_BACKOFF = 60;
 const AUTH_BACKOFF = 600;
 const RUN_TIMEOUT_MS = 20 * 60 * 1000;
+// Sinal de vida para o Simplidy (tela "Num servidor" e e-mail quando para). O Simplidy pode pedir outro intervalo.
+const HEARTBEAT_SECONDS = 120;
 
 // Só as ferramentas do Simplidy e leitura do repositório. Nada de Bash, edição ou internet.
 const ALLOWED = ['mcp__simplidy', 'mcp__banco', 'ListMcpResourcesTool', 'ReadMcpResourceTool', 'Read', 'Grep', 'Glob'];
@@ -207,11 +209,16 @@ async function work() {
     const result = MODE === 'headless' ? await runClaude(ids) : await deliver(ids);
     if (result.ok) {
         state.session = result.session || state.session;
+        state.lastRunAt = new Date().toISOString();
+        lastError = null;
+        authFailed = false;
         state.sessionDay = new Date().toISOString().slice(0, 10);
         log(`pronto: ${result.result}`);
     } else {
         // Não deu: devolve para tentar de novo (a fila do Simplidy também continua mostrando).
         ids.forEach((id) => handled.delete(id));
+        lastError = String(result.error || '').slice(0, 300);
+        authFailed = Boolean(result.auth);
         if (result.auth) {
             pausedUntil = Date.now() + AUTH_BACKOFF * 1000;
             log(`o Claude Code não está logado (rode "claude" e faça o login). Tento de novo em ${AUTH_BACKOFF / 60} min. Detalhe: ${result.error}`);
@@ -265,6 +272,54 @@ async function poll() {
     setTimeout(poll, wait * 1000);
 }
 
+// ---------- Sinal de vida ----------
+let lastError = null;
+let authFailed = false;
+
+// Login do Claude Code: true/false; null quando a versão instalada não tem "claude auth status".
+function claudeLoggedIn() {
+    return new Promise((resolve) => {
+        execFile(CLAUDE, ['auth', 'status'], { env: CHILD_ENV, timeout: 20000 }, (error, stdout) => {
+            try {
+                const data = JSON.parse(String(stdout || '').trim());
+                resolve(typeof data.loggedIn === 'boolean' ? data.loggedIn : null);
+            } catch {
+                resolve(null);
+            }
+        });
+    });
+}
+
+async function heartbeat() {
+    let wait = HEARTBEAT_SECONDS;
+    try {
+        const status = await claudeLoggedIn();
+        const body = {
+            hostname: hostname(),
+            version: VERSION,
+            mode: MODE,
+            claude_ok: status ?? (authFailed ? false : null),
+            session_open: MODE === 'headless' ? null : (await tmux(['has-session', '-t', TMUX_SESSION])).ok,
+            last_run_at: state.lastRunAt || null,
+            last_error: lastError,
+        };
+        const response = await fetch(`${BASE}/v1/server/heartbeat`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': `simplidy-server-agent/${VERSION}` },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(15000),
+        });
+        if (response.ok) {
+            const data = await response.json().catch(() => ({}));
+            wait = Math.max(30, Number(data.heartbeat_seconds) || HEARTBEAT_SECONDS);
+        }
+        // Erro aqui não atrapalha o atendimento: a fila (poll) já registra token recusado e falta de internet.
+    } catch {
+        // idem
+    }
+    setTimeout(heartbeat, wait * 1000);
+}
+
 if (!TOKEN) {
     log('falta SIMPLIDY_TOKEN. Rode o instalador de novo.');
     process.exit(1);
@@ -273,4 +328,5 @@ log(`v${VERSION} (modo ${MODE}): vigiando ${BASE} a cada ~${MIN_POLL}s; pasta de
 // Modo tmux: a sessão já fica aberta no app do Claude antes da primeira conversa.
 if (MODE === "tmux") ensureSession().catch(() => {});
 poll();
+heartbeat();
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));

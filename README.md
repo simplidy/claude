@@ -62,13 +62,19 @@ Requires Node.js 18+.
 
 ## Servidor Linux 24 h (opcional)
 
-Para atender sem depender do computador ligado, rode o agente numa VPS sua (Ubuntu ou Debian, 1 GB de RAM basta). Ele usa o Claude Code logado com a **sua** conta e vigia a fila do Simplidy; volta sozinho depois de reinício ou queda de internet.
+Para atender sem depender do computador ligado, rode o agente numa VPS sua (Ubuntu ou Debian, 2 GB de RAM recomendados). Ele usa o Claude Code logado com a **sua** conta e vigia a fila do Simplidy; volta sozinho depois de reinício ou queda de internet.
+
+Em Simplidy > Configurações > Claude no automático > **Num servidor**, clique em **Gerar comando de instalação** e cole no terminal do servidor. O comando já traz um código de uso único (vale 30 minutos) que liga o servidor à sua conta, sem criar nem colar token:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/simplidy/claude/main/server/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/simplidy/claude/main/server/install.sh | bash -s -- --code XXXX-XXXX
 ```
 
-O instalador instala o Node.js e o Claude Code, pede o `/login` do Claude, o token do Simplidy (leitura e escrita) e cria o serviço `simplidy-agent`. O Simplidy nunca vê o seu login do Claude nem acessa o servidor.
+Sem o código, o instalador pede um token do Simplidy de leitura e escrita (Configurações > API e MCP).
+
+O instalador instala o Node.js e o Claude Code, pede o `/login` do Claude e cria o serviço `simplidy-agent`. O Simplidy nunca vê o seu login do Claude nem acessa o servidor.
+
+A cada ~2 minutos o agente manda um sinal de vida ao Simplidy (versão, se o Claude está logado, último atendimento). A tela **Num servidor** mostra a situação de cada servidor, e você recebe um e-mail se ele parar de dar sinal por mais de 10 minutos ou se o login do Claude cair.
 
 - Acompanhar: `sudo journalctl -u simplidy-agent -f`
 - Parar ou iniciar: `sudo systemctl stop simplidy-agent` / `sudo systemctl start simplidy-agent`
