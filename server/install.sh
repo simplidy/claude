@@ -15,7 +15,8 @@
 #   5b. opcional: conecta a IA a um banco do seu sistema com usuário só leitura (Postgres ou MySQL/MariaDB);
 #   5c. opcional: libera a IA a abrir páginas só dos domínios do seu sistema (o resto da internet fica bloqueado);
 #   6. cria o serviço "simplidy-agent", que vigia a fila e chama o Claude quando chega conversa;
-#   7. cria o serviço "simplidy-remote": abre sessões neste servidor pelo app do Claude (celular) ou claude.ai/code.
+#   7. cria o serviço "simplidy-remote": abre sessões neste servidor pelo app do Claude (celular) ou claude.ai/code;
+#   8. instala o comando "simplidy" (simplidy help): status, sessão ao vivo, registros, diagnóstico, regras, login e atualização.
 # Rodar de novo atualiza o agente e troca o token, sem perder nada.
 # Para rodar com outro usuário (recomendado num servidor que já tem outras coisas), como root:
 #   useradd -m simplidy && curl -fsSL .../server/install.sh | SUDO_USER=simplidy bash
@@ -297,6 +298,20 @@ EOF
 $SUDO install -o root -m 0600 "$TMP.env" "$ENV_FILE"
 rm -f "$TMP.env" "$STATE_DIR/env"
 
+# Comando "simplidy" (simplidy help): atalhos para acompanhar e controlar o agente. Sem o token: o arquivo é legível.
+cat >"$TMP.cli" <<EOF
+RUN_USER=$RUN_USER
+RUN_HOME=$RUN_HOME
+STATE_DIR=$STATE_DIR
+WORKDIR=$WORKDIR
+CLAUDE_BIN=$CLAUDE_BIN
+SIMPLIDY_URL=$API
+EOF
+$SUDO install -o root -m 0644 "$TMP.cli" "$CONF_DIR/cli.env"
+curl -fsSL "$REPO_RAW/server/simplidy.sh" -o "$TMP.cli" || die "não consegui baixar o comando simplidy."
+$SUDO install -o root -m 0755 "$TMP.cli" /usr/local/bin/simplidy
+rm -f "$TMP.cli"
+
 # Sites que a IA pode abrir (ex.: o link de agendamento do seu sistema, para ver o que o cliente vê).
 # Só os domínios informados (e subdomínios): o resto da internet fica bloqueado, para ninguém usar um link
 # para tirar dados do banco. Rodando de novo, Enter mantém os atuais.
@@ -417,6 +432,9 @@ else
     warn "o acesso pelo celular não subiu. Veja: sudo journalctl -u simplidy-remote -n 50"
 fi
 echo
-echo "Ver o atendimento:            sudo journalctl -u $SERVICE -f"
-echo "Parar / iniciar:              sudo systemctl stop $SERVICE  /  sudo systemctl start $SERVICE"
-echo "Trocar o token ou atualizar:  rode este instalador de novo"
+echo "Para acompanhar e controlar o agente, use o comando simplidy:"
+echo "  simplidy status     se está atendendo, login do Claude e últimos registros"
+echo "  simplidy attach     entra na sessão do atendimento ao vivo (sair sem parar: Ctrl+B e depois D)"
+echo "  simplidy logs       o que o agente está fazendo, ao vivo"
+echo "  simplidy doctor     confere tudo e diz o que corrigir"
+echo "  simplidy help       todas as opções"

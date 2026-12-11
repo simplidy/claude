@@ -76,9 +76,24 @@ O instalador instala o Node.js e o Claude Code, pede o `/login` do Claude e cria
 
 A cada ~2 minutos o agente manda um sinal de vida ao Simplidy (versão, se o Claude está logado, último atendimento). A tela **Num servidor** mostra a situação de cada servidor, e você recebe um e-mail se ele parar de dar sinal por mais de 10 minutos ou se o login do Claude cair.
 
-- Acompanhar: `sudo journalctl -u simplidy-agent -f`
-- Parar ou iniciar: `sudo systemctl stop simplidy-agent` / `sudo systemctl start simplidy-agent`
-- Trocar o token ou atualizar: rode o instalador de novo.
+### Comando `simplidy`
+
+O instalador também instala o comando `simplidy`. Rode `simplidy help` para ver as opções:
+
+| Comando | O que faz |
+|---|---|
+| `simplidy status` | Se está atendendo, login do Claude e últimos registros |
+| `simplidy attach` | Entra na sessão do atendimento ao vivo (para sair sem parar: Ctrl+B e depois D) |
+| `simplidy logs` | O que o agente está fazendo, ao vivo |
+| `simplidy doctor` | Confere tudo (serviços, login do Claude, token, internet, memória) e diz o que corrigir |
+| `simplidy restart` / `stop` / `start` | Reinicia, para ou liga o atendimento automático |
+| `simplidy rules` | Mostra as regras do atendimento (`simplidy rules edit` para editar) |
+| `simplidy claude` | Abre uma sessão do Claude com as mesmas permissões das sessões pelo celular |
+| `simplidy login` | Faz o login do Claude de novo e reinicia o agente |
+| `simplidy update` | Atualiza o agente (roda o instalador de novo; Enter mantém as respostas) |
+| `simplidy uninstall` | Remove o agente do servidor |
+
+Digitar só `claude` abre uma sessão comum, separada do atendimento automático.
 
 O agente só libera ao Claude as ferramentas do Simplidy e a leitura de arquivos (sem terminal, edição nem internet).
 
