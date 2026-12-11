@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Instalador do agente do Simplidy para servidor Linux (Debian/Ubuntu e derivados com systemd).
 #
-#   curl -fsSL https://raw.githubusercontent.com/simplidy/claude/main/server/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/simplidy/claude/main/server/install.sh | bash -s -- --code XXXX-XXXX
+#
+# O comando com o código vem pronto em Simplidy > Configurações > Claude no automático > Num servidor
+# (vale 30 min, uma instalação). Sem o código, o instalador pede um token do Simplidy colado.
 #
 # O que faz:
 #   1. instala o Node.js (18+) e o Claude Code, se faltarem;
 #   2. pede o login do Claude com a SUA conta (o Simplidy nunca vê essa credencial);
-#   3. pede o token do Simplidy (leitura e escrita) e confere com o Simplidy;
+#   3. troca o código da tela por um token do Simplidy (ou pede o token colado) e confere com o Simplidy;
 #   4. conecta o MCP do Simplidy ao Claude Code;
 #   5. opcional: baixa o código do seu sistema do GitHub (só leitura, sem arquivos de segredo);
 #   5b. opcional: conecta a IA a um banco do seu sistema com usuário só leitura (Postgres ou MySQL/MariaDB);
@@ -21,6 +24,16 @@ set -euo pipefail
 REPO_RAW="${SIMPLIDY_REPO_RAW:-https://raw.githubusercontent.com/simplidy/claude/main}"
 API="${SIMPLIDY_URL:-https://api.simplidy.com}"
 SERVICE=simplidy-agent
+
+# Código de instalação gerado na tela do Simplidy (--code XXXX-XXXX ou SIMPLIDY_CODE).
+CODE="${SIMPLIDY_CODE:-}"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --code) CODE="${2:-}"; shift 2 || shift ;;
+        --code=*) CODE="${1#--code=}"; shift ;;
+        *) shift ;;
+    esac
+done
 
 say() { printf '\n\033[1;32m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*"; }
@@ -96,13 +109,30 @@ OLD_TOKEN=""
 for f in "$ENV_FILE" "$STATE_DIR/env"; do
     [ -r "$f" ] && OLD_TOKEN="$(sed -n 's/^SIMPLIDY_TOKEN=//p' "$f" | head -1)" && [ -n "$OLD_TOKEN" ] && break
 done
-say "Token do Simplidy"
-echo "Crie em Simplidy > Configurações > API e MCP: leitura e escrita, com um nome como \"Claude no servidor\"."
-echo "As respostas aparecem no chat com esse nome."
-if [ -n "$OLD_TOKEN" ]; then PROMPT='Cole o token (Enter mantém o atual; não aparece na tela): '; else PROMPT='Cole o token (não aparece na tela): '; fi
-TOKEN="$(ask_secret "$PROMPT")"
-[ -n "$TOKEN" ] || TOKEN="$OLD_TOKEN"
-[ -n "$TOKEN" ] || die "token vazio."
+TOKEN=""
+if [ -n "$CODE" ]; then
+    # Código da tela: o Simplidy devolve um token de leitura e escrita para este servidor (uso único, 30 min).
+    say "Ligando este servidor à sua conta do Simplidy"
+    BODY="$(node -e 'process.stdout.write(JSON.stringify({ code: process.argv[1], hostname: process.argv[2] }))' "$CODE" "$(hostname 2>/dev/null || echo servidor)")"
+    RESP="$(curl -s -w '\n%{http_code}' -X POST -H 'Accept: application/json' -H 'Content-Type: application/json' --data "$BODY" "$API/v1/server/claim" || true)"
+    CLAIM_STATUS="$(printf '%s' "$RESP" | tail -n1)"
+    CLAIM_BODY="$(printf '%s' "$RESP" | sed '$d')"
+    json_field() { printf '%s' "$CLAIM_BODY" | node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>{try{process.stdout.write(String(JSON.parse(s)[process.argv[1]]||""))}catch{}})' "$1"; }
+    if [ "$CLAIM_STATUS" = "201" ]; then
+        TOKEN="$(json_field token)"
+        echo "Pronto: as respostas aparecem no chat como \"$(json_field name)\"."
+    fi
+    [ -n "$TOKEN" ] || die "$(json_field message | grep . || echo "o Simplidy recusou o código (resposta $CLAIM_STATUS). Gere outro comando na tela e rode de novo.")"
+else
+    say "Token do Simplidy"
+    echo "Dica: em Simplidy > Configurações > Claude no automático > Num servidor, o comando já vem com um código e você não precisa de token."
+    echo "Ou crie em Simplidy > Configurações > API e MCP: leitura e escrita, com um nome como \"Claude no servidor\"."
+    echo "As respostas aparecem no chat com esse nome."
+    if [ -n "$OLD_TOKEN" ]; then PROMPT='Cole o token (Enter mantém o atual; não aparece na tela): '; else PROMPT='Cole o token (não aparece na tela): '; fi
+    TOKEN="$(ask_secret "$PROMPT")"
+    [ -n "$TOKEN" ] || TOKEN="$OLD_TOKEN"
+    [ -n "$TOKEN" ] || die "token vazio."
+fi
 STATUS="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' "$API/v1/channel/queue" || true)"
 [ "$STATUS" = "200" ] || die "o Simplidy recusou o token (resposta $STATUS). Confira se é de leitura e escrita e se não expirou."
 
@@ -373,7 +403,8 @@ done
 sleep 5
 $SUDO systemctl is-active --quiet $SERVICE || { warn "o agente não subiu. Veja: sudo journalctl -u $SERVICE -n 50"; exit 1; }
 say "Pronto! O agente está rodando."
-echo "No Simplidy, em Configurações > Claude no automático, aparece \"Atendendo\" em alguns segundos."
+echo "No Simplidy, em Configurações > Claude no automático > Num servidor, este servidor aparece como \"Atendendo\" em até 2 minutos."
+echo "Se ele parar ou o login do Claude cair, você recebe um e-mail."
 if $SUDO systemctl is-active --quiet simplidy-remote; then
     echo
     echo "No app do Claude (ou claude.ai/code), aba Code: a sessão \"Simplidy · atendimento\" mostra o atendimento ao vivo"
